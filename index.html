@@ -205,6 +205,8 @@ function setSync(){$('#sync').textContent=!ready?'Loading…':cloud?'Saved to yo
 // ---------- views ----------
 const players=()=>Object.values(S.players).sort((a,b)=>a.name.localeCompare(b.name));
 const games=()=>Object.values(S.games).filter(g=>g.players?.length).sort((a,b)=>b.created-a.created);
+const real=()=>Object.values(S.games).filter(g=>!g.practice);
+let practice=false;
 
 function render(){
   setSync();charts.clear();
@@ -303,7 +305,7 @@ function drawScatter(id){
 }
 function matrixChart(){
   const by={};let R=0,Sf=0,SP=0;
-  for(const g of Object.values(S.games))for(const p of g.players)for(const r of g.rounds){const e=r.e[p.id];if(!e||!S.players[p.id])continue;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,n:0,safe:0,sp:0};o.n++;R++;if(!e.bust){o.safe++;o.sp+=score(e);Sf++;SP+=score(e)}}
+  for(const g of real())for(const p of g.players)for(const r of g.rounds){const e=r.e[p.id];if(!e||!S.players[p.id])continue;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,n:0,safe:0,sp:0};o.n++;R++;if(!e.bust){o.safe++;o.sp+=score(e);Sf++;SP+=score(e)}}
   const pts=Object.entries(by).filter(([,o])=>o.n>=3&&o.safe).map(([id,o])=>({name:o.name,c:colorOf(id),x:o.safe/o.n*100,y:o.sp/o.safe,n:o.n}));
   if(pts.length<2||!Sf)return'';
   return`<section><h2>Player matrix</h2><p class="sub" style="margin-top:-4px">OBP is how often a player gets through a round without busting. SLG is their average score in the rounds they survive. Multiply them and you get points per round. Dashed lines are the group average. Players need 3+ rounds to show up.</p>
@@ -311,7 +313,7 @@ function matrixChart(){
 }
 function patternChart(){
   const by={};let maxR=0;
-  for(const g of Object.values(S.games))for(const p of g.players)g.rounds.forEach((r,i)=>{const e=r.e[p.id];if(!e||!S.players[p.id])return;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,s:[],n:[],bz:[]};o.s[i]=(o.s[i]||0)+score(e);o.n[i]=(o.n[i]||0)+1;o.bz[i]=(o.bz[i]||0)+(e.bust?1:0);maxR=Math.max(maxR,i+1)});
+  for(const g of real())for(const p of g.players)g.rounds.forEach((r,i)=>{const e=r.e[p.id];if(!e||!S.players[p.id])return;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,s:[],n:[],bz:[]};o.s[i]=(o.s[i]||0)+score(e);o.n[i]=(o.n[i]||0)+1;o.bz[i]=(o.bz[i]||0)+(e.bust?1:0);maxR=Math.max(maxR,i+1)});
   maxR=Math.min(maxR,20);const ids=Object.keys(by);if(!ids.length||maxR<2)return'';
   const x=Array.from({length:maxR},(_,i)=>String(i+1));
   const series=ids.map(id=>{const o=by[id];return{name:o.name,c:colorOf(id),v:x.map((_,i)=>o.n[i]?Math.round(o.s[i]/o.n[i]*10)/10:null),t:x.map((_,i)=>o.n[i]?`${o.n[i]} game${o.n[i]>1?'s':''}, ${o.bz[i]} bust${o.bz[i]===1?'':'s'}`:'')}});
@@ -329,13 +331,14 @@ function playView(){
     <form class="row" id="addp" style="margin-top:12px"><input id="pname" placeholder="Add a player" autocomplete="off" style="flex:1"><button>Add</button></form>
     ${ps.length?'<button class="ghost" style="padding-left:0" data-act="pmanage">Rename, merge or delete players</button>':''}
     <div class="row" style="margin-top:14px"><label for="tgt" class="sub">Play to</label><input id="tgt" type="number" inputmode="numeric" value="${target}" style="width:90px"><button class="pri" style="flex:1" data-act="start" ${newSel.length<2?'disabled':''}>Start game${newSel.length?` · ${newSel.length} players`:''}</button></div>
+    <label class="row" style="margin-top:10px;gap:10px;cursor:pointer"><input type="checkbox" id="prac" ${practice?'checked':''} style="width:22px;height:22px;min-height:0;accent-color:var(--red)"><span><b>Practice game</b> <span class="sub">· won't count in stats</span></span></label>
     ${newSel.length<2?'<p class="sub" style="margin:8px 0 0">Tap at least 2 players to start.</p>':''}
   </div></section>
   ${games().filter(g=>g.status==='done').slice(0,3).length?`<section><h3>Recent winners</h3><div class="list">${games().filter(g=>g.status==='done').slice(0,3).map(gameLine).join('')}</div></section>`:''}`;
 }
 
 function gameLine(g){const w=g.players.filter(p=>g.winners?.includes(p.id)).map(p=>p.name).join(' & ');
-  return`<div><span><b>${esc(w||'—')}</b> won · ${g.finals?Math.max(...Object.values(g.finals)):0}<br><span class="sub">${day(g.created)} · ${g.rounds.length} rounds · ${esc(g.players.map(p=>p.name+' '+(g.finals?.[p.id]??'')).join(', '))}</span></span><button data-act="open" data-id="${g.id}">Log</button></div>`}
+  return`<div><span>${g.practice?'<span class="f7" style="background:var(--line);color:var(--ink)">Practice</span> ':''}<b>${esc(w||'—')}</b> won · ${g.finals?Math.max(...Object.values(g.finals)):0}<br><span class="sub">${day(g.created)} · ${g.rounds.length} round${g.rounds.length===1?'':'s'} · ${esc(g.players.map(p=>p.name+' '+(g.finals?.[p.id]??'')).join(', '))}</span></span><button data-act="open" data-id="${g.id}">Log</button></div>`}
 
 function gameView(g){
   const t=totals(g),mx=Math.max(...Object.values(t));
@@ -345,7 +348,7 @@ function gameView(g){
   if(g.status==='active'&&!editing)startDraft(g,null);
   const showPad=g.status==='active'||(draft&&draft.gid===g.id&&draft.idx!==null);
   return `${g.status==='done'&&!(draft&&draft.gid===g.id)?`<section class="win"><h2>${esc(g.players.filter(p=>g.winners.includes(p.id)).map(p=>p.name).join(' & '))} wins!</h2><p style="margin:6px 0 12px">${mx} points in ${g.rounds.length} round${g.rounds.length===1?'':'s'} · ${day(g.ended)}</p><div class="row"><button class="pri" data-act="rematch" data-id="${g.id}">Rematch</button><button data-act="undo" data-id="${g.id}">Undo last round</button></div></section>`:''}
-  <section class="board"><h2>${g.status==='done'?'Final scores':'Round '+(g.rounds.length+1)}</h2><p class="sub" style="margin:-6px 0 10px">First to ${g.target}${showPad?' · tap a name to jump to them':''}</p>
+  <section class="board"><h2>${g.status==='done'?'Final scores':'Round '+(g.rounds.length+1)}</h2><p class="sub" style="margin:-6px 0 10px">${g.practice?'Practice game, won\'t count in stats · ':''}First to ${g.target}${showPad?' · tap a name to jump to them':''}</p>
   ${order.map(p=>{const pe=showPad&&draft?.e?.[p.id],tch=showPad&&(draft.touched.includes(p.id)||draft.cur===p.id)&&pe&&(pe.n.length||pe.m.length||pe.x2||pe.bust);
     const base=showPad&&draft?.idx!=null?t[p.id]-score(g.rounds[draft.idx].e[p.id]):t[p.id],add=tch?score(pe):0,proj=base+add,w=v=>Math.max(0,Math.min(100,v/g.target*100));
     const sm=tch?`<small class="${pe.bust?'bz':''} ${proj>=g.target&&!pe.bust?'over':''}">${pe.bust?'bust':'+'+add} → ${proj}</small>`:'';
@@ -390,12 +393,14 @@ function logView(g){
 function historyView(){
   const done=games().filter(g=>g.status==='done'),act=games().filter(g=>g.status==='active');
   return`<section><h2>Game history</h2>${done.length?`<div class="list">${done.map(gameLine).join('')}</div>`:'<p class="empty">Finished games land here with their full round log.</p>'}</section>
-  ${act.length?`<section><h3>Unfinished</h3><div class="list">${act.map(g=>`<div><span><b>${esc(g.players.map(p=>p.name).join(', '))}</b><br><span class="sub">${day(g.created)} · ${g.rounds.length} rounds</span></span><button data-act="open" data-id="${g.id}">Open</button></div>`).join('')}</div></section>`:''}
-  ${games().length?`<section><button data-act="csv">Copy all rounds as CSV</button> <span class="sub">Paste into a spreadsheet for your own digging.</span></section>`:''}`;
+  ${act.length?`<section><h3>Unfinished</h3><div class="list">${act.map(g=>`<div><span><b>${esc(g.players.map(p=>p.name).join(', '))}</b><br><span class="sub">${day(g.created)} · ${g.rounds.length} round${g.rounds.length===1?'':'s'}</span></span><button data-act="open" data-id="${g.id}">Open</button></div>`).join('')}</div></section>`:''}
+  ${games().length?`<section><button data-act="csv">Copy all rounds as CSV</button> <span class="sub">Paste into a spreadsheet for your own digging.</span></section>`:''}
+  ${games().some(g=>g.practice)?`<section><button data-act="clearprac">Delete all practice games</button></section>`:''}
+  ${games().length||players().length?`<section class="box"><h3>Start fresh</h3><p class="sub" style="margin-top:0">Erases every game, player and stat on this phone. It can't be undone, so copy the CSV first if you might want it.</p><button data-act="erase" style="color:var(--red)">Erase all data</button></section>`:''}`;
 }
 
 let pedit=null;
-function pcount(id){let gs=0,rs=0;for(const g of Object.values(S.games)){if(!g.players.some(p=>p.id===id))continue;gs++;rs+=g.rounds.filter(r=>r.e[id]).length}return{gs,rs}}
+function pcount(id){let gs=0,rs=0;for(const g of real()){if(!g.players.some(p=>p.id===id))continue;gs++;rs+=g.rounds.filter(r=>r.e[id]).length}return{gs,rs}}
 function playersView(){
   const ps=players();
   return`<section><h2>Players</h2>
@@ -427,7 +432,7 @@ function mergePlayer(from,to){
 }
 function statsView(){
   const st={};
-  for(const g of Object.values(S.games)){
+  for(const g of real()){
     for(const p of g.players){if(!S.players[p.id])continue;const s=st[p.id]??={name:S.players[p.id]?.name||p.name,games:0,wins:0,rounds:0,pts:0,busts:0,f7:0,best:0,high:0,cards:0};
       s.games+= g.status==='done'?1:0; if(g.status==='done'&&g.winners.includes(p.id))s.wins++;
       if(g.status==='done')s.high=Math.max(s.high,g.finals[p.id]);
@@ -471,7 +476,7 @@ document.addEventListener('click',ev=>{
     case'sel':{const i=newSel.indexOf(id);i>=0?newSel.splice(i,1):newSel.push(id);render();break}
     case'start':{newSel=newSel.filter(i=>S.players[i]);if(newSel.length<2){toast('Pick at least 2 players');render();break}
       if(!ready){toast('Still loading, one sec…');break}
-      target=Math.max(1,parseInt($('#tgt').value)||200);const ng={id:uid(),created:Date.now(),target,status:'active',players:newSel.map(i=>({id:i,name:S.players[i].name})),rounds:[],winners:[]};if(put('games',ng)){newSel=[];draft=null;go('game-'+ng.id)}break}
+      target=Math.max(1,parseInt($('#tgt').value)||200);const ng={id:uid(),created:Date.now(),target,status:'active',players:newSel.map(i=>({id:i,name:S.players[i].name})),rounds:[],winners:[],...(practice?{practice:true}:{})};if(put('games',ng)){newSel=[];draft=null;practice=false;go('game-'+ng.id)}break}
     case'open':draft=null;go('game-'+id);break;
     case'home':draft=null;go('play');break;
     case'tab':draft.cur=id;render();break;
@@ -493,6 +498,10 @@ document.addEventListener('click',ev=>{
     case'rematch':{if(!ready){toast('Still loading, one sec…');break}
       for(const p of g.players)if(!S.players[p.id])put('players',{id:p.id,name:p.name,created:Date.now()});
       newSel=g.players.map(p=>p.id);target=g.target;go('play');window.scrollTo(0,document.body.scrollHeight);break}
+    case'clearprac':{if(!confirmTap(b,'Tap again to delete practice games'))break;const ids=Object.values(S.games).filter(x=>x.practice).map(x=>x.id);draft=null;ids.forEach(i=>drop('games',i));toast(ids.length+' practice game'+(ids.length===1?'':'s')+' deleted');break}
+    case'erase':{if(!confirmTap(b,'Tap again to erase everything'))break;
+      for(const c of['games','players'])for(const i of Object.keys(S[c])){delete S[c][i];remote(c,i,null)}
+      saveLocal();newSel=[];draft=null;pedit=null;practice=false;go('play');toast('All data erased');break}
     case'pmanage':pedit=null;go('players');break;
     case'pedit':pedit=pedit===id?null:id;render();break;
     case'pmerge':{const to=$('#mg')?.value;if(!to){toast('Pick who to merge into');break}
@@ -500,7 +509,7 @@ document.addEventListener('click',ev=>{
       const nm=S.players[id]?.name;if(mergePlayer(id,to)){pedit=null;render();toast(nm+' merged into '+S.players[to].name)}break}
     case'pdel':{if(!confirmTap(b,'Tap again to delete'))break;const nm=S.players[id]?.name;newSel=newSel.filter(i=>i!==id);pedit=null;drop('players',id);toast(nm+' deleted');break}
     case'csv':{const L=[['game','date','round','player','cards','x2','modifiers','bust','flip7','score','running_total'].join(',')];
-      for(const gg of [...games()].reverse()){const run={};gg.rounds.forEach((r,i)=>gg.players.forEach(p=>{const x=r.e[p.id]||blank();run[p.id]=(run[p.id]||0)+score(x);L.push([gg.id,new Date(r.at).toLocaleDateString(),i+1,'"'+p.name.replace(/"/g,'""')+'"',x.n.join(' '),x.x2?1:0,x.m.join(' '),x.bust?1:0,(!x.bust&&x.n.length>=7)?1:0,score(x),run[p.id]].join(','))}))}
+      for(const gg of [...games()].reverse().filter(x=>!x.practice)){const run={};gg.rounds.forEach((r,i)=>gg.players.forEach(p=>{const x=r.e[p.id]||blank();run[p.id]=(run[p.id]||0)+score(x);L.push([gg.id,new Date(r.at).toLocaleDateString(),i+1,'"'+p.name.replace(/"/g,'""')+'"',x.n.join(' '),x.x2?1:0,x.m.join(' '),x.bust?1:0,(!x.bust&&x.n.length>=7)?1:0,score(x),run[p.id]].join(','))}))}
       navigator.clipboard.writeText(L.join('\n')).then(()=>toast('Copied '+(L.length-1)+' rows'),()=>toast('Copy was blocked'));break}
   }}catch(err){console.error(err);if(g&&g.status==='active')startDraft(g,null);render();toast('Hiccup: that tap was reset, try again')}
 });
@@ -511,7 +520,7 @@ document.addEventListener('submit',ev=>{ev.preventDefault();
   if(ev.target.id!=='addp')return;const v=$('#pname').value.trim();if(!v)return;
   const ex=players().find(p=>p.name.toLowerCase()===v.toLowerCase());if(ex){if(!newSel.includes(ex.id))newSel.push(ex.id);render();return}
   const p={id:uid(),name:v.slice(0,30),created:Date.now()};if(put('players',p)){newSel.push(p.id);render();$('#pname')?.focus()}});
-document.addEventListener('change',ev=>{if(ev.target.id==='tgt')target=Math.max(1,parseInt(ev.target.value)||200)});
+document.addEventListener('change',ev=>{if(ev.target.id==='prac')practice=ev.target.checked;if(ev.target.id==='tgt')target=Math.max(1,parseInt(ev.target.value)||200)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'play';if(h!==view){if(!h.startsWith('game-'))draft=null;view=h;render()}});
 
 // ---------- boot ----------
