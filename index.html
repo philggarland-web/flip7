@@ -273,7 +273,7 @@ function drawScatter(id){
   const cfg=charts.get(id),host=document.getElementById(id);if(!cfg||!host)return;
   const svg=host.querySelector('svg'),tip=host.querySelector('.tip'),pts=cfg.pts;
   const W=svg.clientWidth||320,H=300,m={l:46,r:16,t:14,b:40},pw=W-m.l-m.r,ph=H-m.t-m.b;
-  const rng=(vs,pad,st,lo,hi)=>{let a=Math.min(...vs)-pad,b=Math.max(...vs)+pad;a=Math.max(lo,Math.floor(a/st)*st);b=Math.min(hi,Math.ceil(b/st)*st);if(b-a<st*2)b=a+st*2;return[a,b]};
+  const rng=(vs,pad,st,lo,hi)=>{let a=Math.min(...vs)-pad,b=Math.max(...vs)+pad;a=Math.max(lo,Math.floor(a/st)*st);b=Math.min(hi,Math.ceil(b/st)*st);if(b-a<st*2){a=Math.max(lo,b-st*2);b=Math.min(hi,a+st*2)}return[a,b]};
   const [x0,x1]=rng(pts.map(p=>p.x).concat(cfg.mx),4,10,0,100),[y0,y1]=rng(pts.map(p=>p.y).concat(cfg.my),3,5,0,200);
   const X=v=>m.l+(v-x0)/(x1-x0)*pw,Y=v=>m.t+ph*(1-(v-y0)/(y1-y0));
   let h='';
