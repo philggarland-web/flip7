@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>{const d=new Date(),m=d.getMonth(),x=m===11||(m===0&&d.getDate()<=6);if(x)document.documentElement.classList.add('xmas');document.write('<meta name="theme-color" content="'+(x?'#0d4a2e':'#c4173f')+'">')}</script>
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Flip 7">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Flip 7 scorekeeper</title>
 <meta name="claude:search" content="A scorekeeper for the Flip 7 card game. Tap each player's number cards, modifiers, x2 and busts every round, and it adds up the score, the Flip 7 bonus, and the race to 200. Every game keeps a full round-by-round log, with a history of past games, player stats like wins, bust rate and best round, line charts of the score race and each player's average by round number, and a baseball-style player matrix of bust-free rate against average score. Bold red and white card-game look, like a score pad or tally sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -10,6 +18,8 @@
 <style>
 :root{color-scheme:light dark;--red:#c4173f;--red2:light-dark(#fbe3e9,#3a1520);--bg:light-dark(#fff,#160f11);--card:light-dark(#fff7f0,#241a1d);--line:light-dark(#ecdcd6,#3a2c30);--ink:light-dark(#1d1418,#f6ecee);--mute:light-dark(#6b5a5f,#b9a6ab);--gold:#ffc21a;--teal:light-dark(#0b7a75,#4fd1c5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{--hdr:var(--red)}
+:root.xmas{--hdr:#0d4a2e;--bg:light-dark(#fffdf8,#0c1511);--card:light-dark(#f8f5ec,#15211b);--line:light-dark(#e7e0cf,#263a2f);--red2:light-dark(#f6e3e3,#33171c);--teal:light-dark(#1d7a47,#5fcf8f);--mute:light-dark(#5f6a5f,#a9b8ad)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:"Lilita One",Nunito,sans-serif;font-weight:400;line-height:1.05;margin:0}
@@ -28,7 +38,15 @@ input{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1.5p
 <body>
 
 <style>
-header{background:var(--red);color:#fff;padding:18px 0 0}
+header{position:relative;overflow:hidden;background:var(--hdr);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 0 0}
+header .wrap{position:relative;z-index:1}
+.holly{display:none;width:46px;height:34px;margin-left:6px;vertical-align:-2px}
+.xmas .holly{display:inline-block}
+.xmas header::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.85;
+  background-image:radial-gradient(2.5px 2.5px at 20px 30px,#fff 60%,transparent 70%),radial-gradient(2px 2px at 110px 80px,#fff 60%,transparent 70%),radial-gradient(3px 3px at 170px 20px,#fff 60%,transparent 70%),radial-gradient(2px 2px at 60px 140px,#fff 60%,transparent 70%),radial-gradient(1.5px 1.5px at 230px 120px,#fff 60%,transparent 70%),radial-gradient(2px 2px at 40px 90px,#fff 60%,transparent 70%),radial-gradient(1.5px 1.5px at 140px 150px,#fff 60%,transparent 70%);
+  background-size:260px 170px;animation:snow 9s linear infinite}
+.xmas header::after{content:"";position:absolute;left:0;right:0;top:0;height:6px;background:repeating-linear-gradient(-45deg,#c4173f 0 10px,#fff 10px 20px)}
+@keyframes snow{from{background-position:0 0}to{background-position:30px 170px}}
 header .top{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 header h1{font-size:44px;letter-spacing:.5px}
 header h1 b{color:var(--gold);font-weight:400}
@@ -36,9 +54,12 @@ header h1 b{color:var(--gold);font-weight:400}
 nav{display:flex;gap:4px;margin-top:12px}
 nav a{color:#fff;text-decoration:none;font-weight:800;padding:10px 14px;border-radius:12px 12px 0 0;opacity:.8}
 nav a[aria-current]{background:var(--bg);color:var(--red);opacity:1}
+.xmas nav a[aria-current]{color:var(--hdr)}
+:root.xmas[data-theme=dark] nav a[aria-current]{color:#fff}
+@media (prefers-color-scheme:dark){:root.xmas:not([data-theme=light]) nav a[aria-current]{color:#fff}}
 </style>
 <header><div class="wrap">
-  <div class="top"><h1>Flip <b>7</b></h1><span id="sync">Loading…</span></div>
+  <div class="top"><h1>Flip <b>7</b><svg class="holly" viewBox="0 0 46 34" aria-hidden="true"><path d="M4 20c6-8 14-9 19-6-3 2-4 6-3 9-5-3-10-4-16-3zm38 0c-6-8-14-9-19-6 3 2 4 6 3 9 5-3 10-4 16-3z" fill="#2e9b5a"/><path d="M23 14v7" stroke="#1d6b3c" stroke-width="2"/><circle cx="19" cy="23" r="4.2" fill="#e0263f"/><circle cx="27" cy="23" r="4.2" fill="#e0263f"/><circle cx="23" cy="28" r="4.2" fill="#c4173f"/><circle cx="17.6" cy="21.6" r="1.2" fill="#fff" opacity=".7"/></svg></h1><span id="sync">Loading…</span></div>
   <nav><a href="#play" data-v="play">Play</a><a href="#history" data-v="history">History</a><a href="#stats" data-v="stats">Stats</a></nav>
 </div></header>
 
@@ -171,7 +192,7 @@ function confetti(){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const c=$('#confetti'),x=c.getContext('2d'),dpr=devicePixelRatio||1,W=innerWidth,H=innerHeight;
   c.width=W*dpr;c.height=H*dpr;x.scale(dpr,dpr);c.style.display='block';
-  const cols=['#c4173f','#ffc21a','#0b7a75','#4fd1c5','#ffffff','#f47230'];
+  const cols=document.documentElement.classList.contains('xmas')?['#c4173f','#e0263f','#ffc21a','#1d7a47','#2e9b5a','#ffffff']:['#c4173f','#ffc21a','#0b7a75','#4fd1c5','#ffffff','#f47230'];
   const P=Array.from({length:170},(_,i)=>({x:W/2+(Math.random()-.5)*W*.3,y:H*.35,vx:(Math.random()-.5)*14,vy:-Math.random()*15-5,w:6+Math.random()*7,h:9+Math.random()*9,r:Math.random()*6,vr:(Math.random()-.5)*.35,c:cols[i%cols.length],d:Math.random()*20}));
   const t0=performance.now();
   (function f(t){const el=t-t0;x.clearRect(0,0,W,H);
