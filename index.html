@@ -208,10 +208,11 @@ const games=()=>Object.values(S.games).filter(g=>g.players?.length).sort((a,b)=>
 
 function render(){
   setSync();charts.clear();
-  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===view.split('-')[0]||(view.startsWith('game-')&&a.dataset.v==='play')));
+  document.querySelectorAll('nav a').forEach(a=>a.toggleAttribute('aria-current',a.dataset.v===view.split('-')[0]||((view.startsWith('game-')||view==='players')&&a.dataset.v==='play')));
   const app=$('#app');
   if(view.startsWith('game-')){const g=S.games[view.slice(5)];app.innerHTML=g?gameView(g):'<p class="empty">That game is gone.</p>'}
   else if(view==='history')app.innerHTML=historyView();
+  else if(view==='players')app.innerHTML=playersView();
   else if(view==='stats')app.innerHTML=statsView();
   else app.innerHTML=playView();
   drawAll();
@@ -302,7 +303,7 @@ function drawScatter(id){
 }
 function matrixChart(){
   const by={};let R=0,Sf=0,SP=0;
-  for(const g of Object.values(S.games))for(const p of g.players)for(const r of g.rounds){const e=r.e[p.id];if(!e)continue;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,n:0,safe:0,sp:0};o.n++;R++;if(!e.bust){o.safe++;o.sp+=score(e);Sf++;SP+=score(e)}}
+  for(const g of Object.values(S.games))for(const p of g.players)for(const r of g.rounds){const e=r.e[p.id];if(!e||!S.players[p.id])continue;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,n:0,safe:0,sp:0};o.n++;R++;if(!e.bust){o.safe++;o.sp+=score(e);Sf++;SP+=score(e)}}
   const pts=Object.entries(by).filter(([,o])=>o.n>=3&&o.safe).map(([id,o])=>({name:o.name,c:colorOf(id),x:o.safe/o.n*100,y:o.sp/o.safe,n:o.n}));
   if(pts.length<2||!Sf)return'';
   return`<section><h2>Player matrix</h2><p class="sub" style="margin-top:-4px">OBP is how often a player gets through a round without busting. SLG is their average score in the rounds they survive. Multiply them and you get points per round. Dashed lines are the group average. Players need 3+ rounds to show up.</p>
@@ -310,7 +311,7 @@ function matrixChart(){
 }
 function patternChart(){
   const by={};let maxR=0;
-  for(const g of Object.values(S.games))for(const p of g.players)g.rounds.forEach((r,i)=>{const e=r.e[p.id];if(!e)return;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,s:[],n:[],bz:[]};o.s[i]=(o.s[i]||0)+score(e);o.n[i]=(o.n[i]||0)+1;o.bz[i]=(o.bz[i]||0)+(e.bust?1:0);maxR=Math.max(maxR,i+1)});
+  for(const g of Object.values(S.games))for(const p of g.players)g.rounds.forEach((r,i)=>{const e=r.e[p.id];if(!e||!S.players[p.id])return;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,s:[],n:[],bz:[]};o.s[i]=(o.s[i]||0)+score(e);o.n[i]=(o.n[i]||0)+1;o.bz[i]=(o.bz[i]||0)+(e.bust?1:0);maxR=Math.max(maxR,i+1)});
   maxR=Math.min(maxR,20);const ids=Object.keys(by);if(!ids.length||maxR<2)return'';
   const x=Array.from({length:maxR},(_,i)=>String(i+1));
   const series=ids.map(id=>{const o=by[id];return{name:o.name,c:colorOf(id),v:x.map((_,i)=>o.n[i]?Math.round(o.s[i]/o.n[i]*10)/10:null),t:x.map((_,i)=>o.n[i]?`${o.n[i]} game${o.n[i]>1?'s':''}, ${o.bz[i]} bust${o.bz[i]===1?'':'s'}`:'')}});
@@ -326,6 +327,7 @@ function playView(){
     <p class="sub" style="margin-top:0">Tap players in seating order.</p>
     <div class="row">${ps.map(p=>{const i=newSel.indexOf(p.id);return`<button class="chip" aria-pressed="${i>=0}" data-act="sel" data-id="${p.id}">${i>=0?(i+1)+'. ':''}${esc(p.name)}</button>`}).join('')||'<span class="empty">Add your first player below.</span>'}</div>
     <form class="row" id="addp" style="margin-top:12px"><input id="pname" placeholder="Add a player" autocomplete="off" style="flex:1"><button>Add</button></form>
+    ${ps.length?'<button class="ghost" style="padding-left:0" data-act="pmanage">Rename, merge or delete players</button>':''}
     <div class="row" style="margin-top:14px"><label for="tgt" class="sub">Play to</label><input id="tgt" type="number" inputmode="numeric" value="${target}" style="width:90px"><button class="pri" style="flex:1" data-act="start" ${newSel.length<2?'disabled':''}>Start game${newSel.length?` · ${newSel.length} players`:''}</button></div>
     ${newSel.length<2?'<p class="sub" style="margin:8px 0 0">Tap at least 2 players to start.</p>':''}
   </div></section>
@@ -392,10 +394,41 @@ function historyView(){
   ${games().length?`<section><button data-act="csv">Copy all rounds as CSV</button> <span class="sub">Paste into a spreadsheet for your own digging.</span></section>`:''}`;
 }
 
+let pedit=null;
+function pcount(id){let gs=0,rs=0;for(const g of Object.values(S.games)){if(!g.players.some(p=>p.id===id))continue;gs++;rs+=g.rounds.filter(r=>r.e[id]).length}return{gs,rs}}
+function playersView(){
+  const ps=players();
+  return`<section><h2>Players</h2>
+  <p class="sub" style="margin-top:-4px"><b>Rename</b> keeps all of a player's history. <b>Merge</b> moves one player's games and stats onto another, for duplicates. <b>Delete</b> takes them off the player list and out of Stats; past game logs keep their rounds.</p>
+  <div class="box list">${ps.map(p=>{const c=pcount(p.id),open=pedit===p.id;
+    return`<div style="display:block"><div class="row" style="justify-content:space-between"><span><b>${esc(p.name)}</b><br><span class="sub">${c.gs} game${c.gs===1?'':'s'} · ${c.rs} round${c.rs===1?'':'s'}</span></span><button data-act="pedit" data-id="${p.id}">${open?'Close':'Edit'}</button></div>
+    ${open?`<form class="row" id="renamef" data-id="${p.id}" style="margin-top:10px"><input id="rn" value="${esc(p.name)}" maxlength="30" autocomplete="off" style="flex:1" aria-label="New name"><button class="pri">Save name</button></form>
+      ${ps.length>1?`<div class="row" style="margin-top:8px"><select id="mg" aria-label="Merge into" style="flex:1;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;padding:0 10px"><option value="">Merge ${esc(p.name)} into…</option>${ps.filter(o=>o.id!==p.id).map(o=>`<option value="${o.id}">${esc(o.name)}</option>`).join('')}</select><button data-act="pmerge" data-id="${p.id}">Merge</button></div>`:''}
+      <div class="row" style="margin-top:8px"><button class="ghost" style="padding-left:0;color:var(--red)" data-act="pdel" data-id="${p.id}">Delete ${esc(p.name)}</button></div>`:''}</div>`}).join('')||'<p class="empty">No players yet.</p>'}</div></section>
+  <section><button data-act="home">Back to Play</button></section>`;
+}
+function renamePlayer(id,name){
+  const p=S.players[id];if(!p)return;
+  put('players',{...p,name});
+  for(const g of Object.values(S.games))if(g.players.some(x=>x.id===id)){const ng=JSON.parse(JSON.stringify(g));ng.players.forEach(x=>{if(x.id===id)x.name=name});put('games',ng)}
+}
+function mergePlayer(from,to){
+  const clash=Object.values(S.games).find(g=>g.players.some(x=>x.id===from)&&g.players.some(x=>x.id===to));
+  if(clash){toast('They played in the same game, so they can\'t be merged');return false}
+  const name=S.players[to].name;
+  for(const g of Object.values(S.games)){if(!g.players.some(x=>x.id===from))continue;
+    const ng=JSON.parse(JSON.stringify(g));
+    ng.players.forEach(x=>{if(x.id===from){x.id=to;x.name=name}});
+    ng.rounds.forEach(r=>{if(r.e[from]){r.e[to]=r.e[from];delete r.e[from]}});
+    ng.winners=(ng.winners||[]).map(w=>w===from?to:w);
+    if(ng.finals&&from in ng.finals){ng.finals[to]=ng.finals[from];delete ng.finals[from]}
+    put('games',ng)}
+  newSel=newSel.filter(i=>i!==from);drop('players',from);return true
+}
 function statsView(){
   const st={};
   for(const g of Object.values(S.games)){
-    for(const p of g.players){const s=st[p.id]??={name:S.players[p.id]?.name||p.name,games:0,wins:0,rounds:0,pts:0,busts:0,f7:0,best:0,high:0,cards:0};
+    for(const p of g.players){if(!S.players[p.id])continue;const s=st[p.id]??={name:S.players[p.id]?.name||p.name,games:0,wins:0,rounds:0,pts:0,busts:0,f7:0,best:0,high:0,cards:0};
       s.games+= g.status==='done'?1:0; if(g.status==='done'&&g.winners.includes(p.id))s.wins++;
       if(g.status==='done')s.high=Math.max(s.high,g.finals[p.id]);
       for(const r of g.rounds){const e=r.e[p.id];if(!e)continue;s.rounds++;const sc=score(e);s.pts+=sc;if(e.bust)s.busts++;else{s.cards+=e.n.length;if(e.n.length>=7)s.f7++}s.best=Math.max(s.best,sc)}}
@@ -460,12 +493,22 @@ document.addEventListener('click',ev=>{
     case'rematch':{if(!ready){toast('Still loading, one sec…');break}
       for(const p of g.players)if(!S.players[p.id])put('players',{id:p.id,name:p.name,created:Date.now()});
       newSel=g.players.map(p=>p.id);target=g.target;go('play');window.scrollTo(0,document.body.scrollHeight);break}
+    case'pmanage':pedit=null;go('players');break;
+    case'pedit':pedit=pedit===id?null:id;render();break;
+    case'pmerge':{const to=$('#mg')?.value;if(!to){toast('Pick who to merge into');break}
+      if(!confirmTap(b,'Tap again to merge into '+(S.players[to]?.name||'')))break;
+      const nm=S.players[id]?.name;if(mergePlayer(id,to)){pedit=null;render();toast(nm+' merged into '+S.players[to].name)}break}
+    case'pdel':{if(!confirmTap(b,'Tap again to delete'))break;const nm=S.players[id]?.name;newSel=newSel.filter(i=>i!==id);pedit=null;drop('players',id);toast(nm+' deleted');break}
     case'csv':{const L=[['game','date','round','player','cards','x2','modifiers','bust','flip7','score','running_total'].join(',')];
       for(const gg of [...games()].reverse()){const run={};gg.rounds.forEach((r,i)=>gg.players.forEach(p=>{const x=r.e[p.id]||blank();run[p.id]=(run[p.id]||0)+score(x);L.push([gg.id,new Date(r.at).toLocaleDateString(),i+1,'"'+p.name.replace(/"/g,'""')+'"',x.n.join(' '),x.x2?1:0,x.m.join(' '),x.bust?1:0,(!x.bust&&x.n.length>=7)?1:0,score(x),run[p.id]].join(','))}))}
       navigator.clipboard.writeText(L.join('\n')).then(()=>toast('Copied '+(L.length-1)+' rows'),()=>toast('Copy was blocked'));break}
   }}catch(err){console.error(err);if(g&&g.status==='active')startDraft(g,null);render();toast('Hiccup: that tap was reset, try again')}
 });
-document.addEventListener('submit',ev=>{ev.preventDefault();if(ev.target.id!=='addp')return;const v=$('#pname').value.trim();if(!v)return;
+document.addEventListener('submit',ev=>{ev.preventDefault();
+  if(ev.target.id==='renamef'){const id=ev.target.dataset.id,v=$('#rn').value.trim().slice(0,30);if(!v||!S.players[id])return;
+    if(players().some(p=>p.id!==id&&p.name.toLowerCase()===v.toLowerCase())){toast('Someone already has that name. Use Merge if they\'re the same person.');return}
+    if(v!==S.players[id].name){renamePlayer(id,v);toast('Renamed to '+v)}pedit=null;render();return}
+  if(ev.target.id!=='addp')return;const v=$('#pname').value.trim();if(!v)return;
   const ex=players().find(p=>p.name.toLowerCase()===v.toLowerCase());if(ex){if(!newSel.includes(ex.id))newSel.push(ex.id);render();return}
   const p={id:uid(),name:v.slice(0,30),created:Date.now()};if(put('players',p)){newSel.push(p.id);render();$('#pname')?.focus()}});
 document.addEventListener('change',ev=>{if(ev.target.id==='tgt')target=Math.max(1,parseInt(ev.target.value)||200)});
