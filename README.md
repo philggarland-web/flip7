@@ -1,2 +1,16 @@
 # flip7
-Scorekeeper for Flip 7 with player states
+
+Scorekeeper for Flip 7 with player stats.
+
+A single-page app (`index.html`, plain HTML/CSS/JavaScript, no build step) for scoring the Flip 7 card game round by round:
+
+- Tap each player's number cards, modifiers, ×2 and busts; ✓ moves to the next player.
+- Flip 7 bonus (+15), the race to 200, and the winner (with confetti) are handled automatically.
+- Every round is kept with its cards, so each game has a full round-by-round log.
+- Stats: wins, bust rate, best round, a score-race chart, average score by round number, and an OBP vs SLG player matrix.
+
+Games are saved in each browser's local storage, so no account or server is needed. History can be exported from the History tab as CSV.
+
+## Deploy
+
+Any static host works. Point it at the repo root; there is nothing to build.
