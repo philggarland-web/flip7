@@ -9,7 +9,7 @@ A single-page app (`index.html`, plain HTML/CSS/JavaScript, no build step) for s
 - Every round is kept with its cards, so each game has a full round-by-round log.
 - Stats: wins, bust rate, best round, a score-race chart, average score by round number, and an OBP vs SLG player matrix.
 
-Games are saved in each browser's local storage, so no account or server is needed. History can be exported from the History tab as CSV.
+Games are saved in each browser's local storage, so no account or server is needed. A service worker (`sw.js`) caches the app so it opens without a signal; when online it always loads the latest version first. History can be exported from the History tab as CSV.
 
 ## Deploy
 
