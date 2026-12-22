@@ -13,7 +13,7 @@
 <meta name="apple-mobile-web-app-title" content="Flip 7">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Flip 7 scorekeeper</title>
-<meta name="claude:search" content="A scorekeeper for the Flip 7 card game. Tap each player's number cards, modifiers, x2 and busts every round, and it adds up the score, the Flip 7 bonus, and the race to 200. Every game keeps a full round-by-round log, with a history of past games, player stats like wins, bust rate and best round, line charts of the score race and each player's average by round number, and a baseball-style player matrix of bust-free rate against average score. Bold red and white card-game look, like a score pad or tally sheet.">
+<meta name="claude:search" content="A scorekeeper for the Flip 7 card game. Tap each player's number cards, modifiers, x2 and busts every round, and it adds up the score, the Flip 7 bonus, and the race to 200. Every game keeps a full round-by-round log, with a history of past games, player stats like wins, bust rate and best round, line charts of the score race and each player's average by round number, and a player-styles chart of bust-free rate against average score. Bold red and white card-game look, like a score pad or tally sheet.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -297,8 +297,8 @@ function drawScatter(id){
   let h='';
   for(let v=x0;v<=x1;v+=10)h+=`<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--line)"/><text x="${X(v)}" y="${H-m.b+15}" text-anchor="middle">${v}%</text>`;
   const ys=(y1-y0)>30?10:5;for(let v=y0;v<=y1;v+=ys)h+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`;
-  h+=`<text x="${m.l+pw/2}" y="${H-4}" text-anchor="middle">OBP: rounds without busting</text>`;
-  h+=`<text transform="translate(11 ${m.t+ph/2}) rotate(-90)" text-anchor="middle">SLG: avg score when safe</text>`;
+  h+=`<text x="${m.l+pw/2}" y="${H-4}" text-anchor="middle">Safe rounds: % without busting</text>`;
+  h+=`<text transform="translate(11 ${m.t+ph/2}) rotate(-90)" text-anchor="middle">Avg score when safe</text>`;
   h+=`<line x1="${X(cfg.mx)}" x2="${X(cfg.mx)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-dasharray="4 4"/><line x1="${m.l}" x2="${W-m.r}" y1="${Y(cfg.my)}" y2="${Y(cfg.my)}" stroke="var(--mute)" stroke-dasharray="4 4"/>`;
   const q=(x,y,a,t)=>`<text x="${x}" y="${y}" text-anchor="${a}" style="font-weight:800;opacity:.75">${t}</text>`;
   h+=q(W-m.r-4,m.t+13,'end','Aces')+q(m.l+4,m.t+13,'start','Gamblers')+q(W-m.r-4,H-m.b-6,'end','Grinders')+q(m.l+4,H-m.b-6,'start','Cold streak');
@@ -318,7 +318,7 @@ function drawScatter(id){
   const show=ev=>{const r=svg.getBoundingClientRect(),px=ev.clientX-r.left,py=ev.clientY-r.top;let best=null,bd=900;
     for(const l of lab){const d=(l.x-px)**2+(l.y-py)**2;if(d<bd){bd=d;best=l}}
     if(!best){tip.style.display='none';return}const p=best.p;
-    tip.innerHTML=`<b><i style="background:${p.c}"></i>${esc(p.name)}</b>OBP ${p.x.toFixed(0)}% · SLG ${p.y.toFixed(1)}<br>= ${(p.x*p.y/100).toFixed(1)} pts a round · ${p.n} rounds`;
+    tip.innerHTML=`<b><i style="background:${p.c}"></i>${esc(p.name)}</b>Safe ${p.x.toFixed(0)}% of rounds · ${p.y.toFixed(1)} when safe<br>= ${(p.x*p.y/100).toFixed(1)} pts a round · ${p.n} rounds`;
     tip.style.display='block';const tw=tip.offsetWidth;tip.style.left=Math.max(0,Math.min(W-tw,best.x+(best.x>W/2?-tw-14:14)))+'px';tip.style.top=Math.max(0,best.y-30)+'px'};
   hit.addEventListener('pointermove',show);hit.addEventListener('pointerdown',show);hit.addEventListener('pointerleave',()=>tip.style.display='none');
 }
@@ -327,7 +327,7 @@ function matrixChart(){
   for(const g of sel())for(const p of g.players)for(const r of g.rounds){const e=r.e[p.id];if(!e||!S.players[p.id])continue;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,n:0,safe:0,sp:0};o.n++;R++;if(!e.bust){o.safe++;o.sp+=score(e);Sf++;SP+=score(e)}}
   const pts=Object.entries(by).filter(([,o])=>o.n>=3&&o.safe).map(([id,o])=>({name:o.name,c:colorOf(id),x:o.safe/o.n*100,y:o.sp/o.safe,n:o.n}));
   if(pts.length<2||!Sf)return'';
-  return`<section><h2>Player matrix</h2><p class="sub" style="margin-top:-4px">OBP is how often a player gets through a round without busting. SLG is their average score in the rounds they survive. Multiply them and you get points per round. Dashed lines are the group average. Players need 3+ rounds to show up.</p>
+  return`<section><h2>Player styles</h2><p class="sub" style="margin-top:-4px">Across: how often a player gets through a round without busting. Up: their average score in the rounds they don't bust. Multiply the two and you get points per round. Dashed lines are the group average. Players need 3+ rounds to show up.</p>
   ${chartBox('ch-matrix',{type:'scatter',pts,series:[],mx:Sf/R*100,my:SP/Sf,aria:'Scatter chart of each player\'s rate of rounds without busting against their average score in rounds they survived'})}</section>`;
 }
 function patternChart(){
@@ -408,9 +408,9 @@ function gameStats(g){
   const rows=g.players.map(p=>{let n=0,pts=0,bz=0,f7=0,best=0,safe=0;for(const r of g.rounds){const e=r.e[p.id];if(!e)continue;n++;const sc=score(e);pts+=sc;if(e.bust)bz++;else{safe++;if(e.n.length>=7)f7++}best=Math.max(best,sc)}
     return{p,n,avg:n?pts/n:0,bz,f7,best,obp:n?safe/n*100:0,tot:t[p.id]}}).sort((a,b)=>b.tot-a.tot);
   const hi=k=>Math.max(...rows.map(r=>r[k]));
-  return`<section><h2>This game's stats</h2><div class="scroll"><table style="white-space:nowrap"><thead><tr><th>Player</th><th>${g.status==='done'?'Final':'Total'}</th><th>Avg</th><th>Busts</th><th>OBP</th><th>F7</th><th>Best</th></tr></thead><tbody>
+  return`<section><h2>This game's stats</h2><div class="scroll"><table style="white-space:nowrap"><thead><tr><th>Player</th><th>${g.status==='done'?'Final':'Total'}</th><th>Avg</th><th>Busts</th><th>Safe</th><th>F7</th><th>Best</th></tr></thead><tbody>
   ${rows.map(r=>`<tr><td><b>${esc(r.p.name)}</b></td><td>${r.tot}</td><td>${r.avg.toFixed(1)}</td><td>${r.bz}/${r.n}</td><td>${r.obp.toFixed(0)}%</td><td>${r.f7}</td><td>${r.best}${r.best&&r.best===hi('best')?' ★':''}</td></tr>`).join('')}
-  </tbody></table></div><p class="sub" style="margin:6px 0 0">Avg is points per round with busts as 0. Busts are out of rounds played. F7 counts Flip 7s.</p></section>`;
+  </tbody></table></div><p class="sub" style="margin:6px 0 0">Avg is points per round with busts as 0. Busts are out of rounds played. Safe is the share of rounds without a bust. F7 counts Flip 7s.</p></section>`;
 }
 function logView(g){
   if(!g.rounds.length)return'<p class="empty">Rounds show up here once you save one. Tap a round to fix it.</p>';
