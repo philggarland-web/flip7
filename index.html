@@ -207,7 +207,25 @@ function setSync(){$('#sync').textContent=!ready?'Loading…':cloud?'Saved to yo
 const players=()=>Object.values(S.players).sort((a,b)=>a.name.localeCompare(b.name));
 const games=()=>Object.values(S.games).filter(g=>g.players?.length).sort((a,b)=>b.created-a.created);
 const real=()=>Object.values(S.games).filter(g=>!g.practice);
-let practice=false;
+let practice=false,sf='all';
+try{sf=localStorage.getItem('flip7-sf')||'all'}catch(e){}
+const lineKey=g=>g.players.map(p=>p.id).sort().join(',');
+const dayKey=ts=>{const d=new Date(ts);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+function sfMatch(g){if(sf==='all')return true;const [k,v]=[sf.slice(0,sf.indexOf(':')),sf.slice(sf.indexOf(':')+1)];
+  if(k==='line')return lineKey(g)===v;if(k==='size')return g.players.length===+v;if(k==='day')return dayKey(g.created)===v;
+  if(k==='last'){return g.created>=Date.now()-(+v)*86400000}return true}
+const sel=()=>real().filter(g=>g.players?.length&&sfMatch(g));
+function sfOptions(){
+  const gs=real().filter(g=>g.players?.length),cnt=f=>gs.filter(f).length,nm=id=>S.players[id]?.name||gs.flatMap(g=>g.players).find(p=>p.id===id)?.name||'?';
+  const lines={},sizes={},days={};
+  for(const g of gs){const k=lineKey(g);lines[k]=(lines[k]||0)+1;sizes[g.players.length]=(sizes[g.players.length]||0)+1;const d=dayKey(g.created);days[d]=days[d]||{n:0,t:g.created};days[d].n++}
+  const o=(v,l)=>`<option value="${esc(v)}" ${sf===v?'selected':''}>${esc(l)}</option>`,pl=n=>n+' game'+(n===1?'':'s');
+  return o('all','All games ('+gs.length+')')
+   +`<optgroup label="Same lineup">${Object.entries(lines).sort((a,b)=>b[1]-a[1]).map(([k,n])=>o('line:'+k,k.split(',').map(nm).sort().join(' · ')+' ('+pl(n)+')')).join('')}</optgroup>`
+   +`<optgroup label="Table size">${Object.keys(sizes).sort((a,b)=>a-b).map(n=>o('size:'+n,n+' players ('+pl(sizes[n])+')')).join('')}</optgroup>`
+   +`<optgroup label="When">${o('last:7','Last 7 days ('+cnt(g=>g.created>=Date.now()-7*864e5)+')')}${o('last:30','Last 30 days ('+cnt(g=>g.created>=Date.now()-30*864e5)+')')}${Object.entries(days).sort((a,b)=>b[1].t-a[1].t).map(([k,v])=>o('day:'+k,day(v.t)+' ('+pl(v.n)+')')).join('')}</optgroup>`;
+}
+function sfBar(){return`<div class="row" style="margin-bottom:16px"><label for="sf" class="sub" style="font-weight:800">Games</label><select id="sf" style="flex:1;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:0 10px">${sfOptions()}</select></div>`}
 
 function render(){
   setSync();charts.clear();
@@ -306,7 +324,7 @@ function drawScatter(id){
 }
 function matrixChart(){
   const by={};let R=0,Sf=0,SP=0;
-  for(const g of real())for(const p of g.players)for(const r of g.rounds){const e=r.e[p.id];if(!e||!S.players[p.id])continue;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,n:0,safe:0,sp:0};o.n++;R++;if(!e.bust){o.safe++;o.sp+=score(e);Sf++;SP+=score(e)}}
+  for(const g of sel())for(const p of g.players)for(const r of g.rounds){const e=r.e[p.id];if(!e||!S.players[p.id])continue;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,n:0,safe:0,sp:0};o.n++;R++;if(!e.bust){o.safe++;o.sp+=score(e);Sf++;SP+=score(e)}}
   const pts=Object.entries(by).filter(([,o])=>o.n>=3&&o.safe).map(([id,o])=>({name:o.name,c:colorOf(id),x:o.safe/o.n*100,y:o.sp/o.safe,n:o.n}));
   if(pts.length<2||!Sf)return'';
   return`<section><h2>Player matrix</h2><p class="sub" style="margin-top:-4px">OBP is how often a player gets through a round without busting. SLG is their average score in the rounds they survive. Multiply them and you get points per round. Dashed lines are the group average. Players need 3+ rounds to show up.</p>
@@ -314,7 +332,7 @@ function matrixChart(){
 }
 function patternChart(){
   const by={};let maxR=0;
-  for(const g of real())for(const p of g.players)g.rounds.forEach((r,i)=>{const e=r.e[p.id];if(!e||!S.players[p.id])return;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,s:[],n:[],bz:[]};o.s[i]=(o.s[i]||0)+score(e);o.n[i]=(o.n[i]||0)+1;o.bz[i]=(o.bz[i]||0)+(e.bust?1:0);maxR=Math.max(maxR,i+1)});
+  for(const g of sel())for(const p of g.players)g.rounds.forEach((r,i)=>{const e=r.e[p.id];if(!e||!S.players[p.id])return;const o=by[p.id]??={name:S.players[p.id]?.name||p.name,s:[],n:[],bz:[]};o.s[i]=(o.s[i]||0)+score(e);o.n[i]=(o.n[i]||0)+1;o.bz[i]=(o.bz[i]||0)+(e.bust?1:0);maxR=Math.max(maxR,i+1)});
   maxR=Math.min(maxR,20);const ids=Object.keys(by);if(!ids.length||maxR<2)return'';
   const x=Array.from({length:maxR},(_,i)=>String(i+1));
   const series=ids.map(id=>{const o=by[id];return{name:o.name,c:colorOf(id),v:x.map((_,i)=>o.n[i]?Math.round(o.s[i]/o.n[i]*10)/10:null),t:x.map((_,i)=>o.n[i]?`${o.n[i]} game${o.n[i]>1?'s':''}, ${o.bz[i]} bust${o.bz[i]===1?'':'s'}`:'')}});
@@ -360,6 +378,7 @@ function gameView(g){
   ${showPad?padView(g):''}
   ${gameChart(g)}
   <section><h2>Round log</h2>${logView(g)}</section>
+  ${gameStats(g)}
   <section class="row">${g.status==='active'?`<button data-act="end" data-id="${g.id}">End game now</button>`:''}<button class="ghost" data-act="delgame" data-id="${g.id}">Delete game</button><button class="ghost" data-act="home">Back</button></section>`;
 }
 
@@ -383,6 +402,16 @@ function padView(g){
   </section>`;
 }
 
+function gameStats(g){
+  if(!g.rounds.length)return'';
+  const t=totals(g);
+  const rows=g.players.map(p=>{let n=0,pts=0,bz=0,f7=0,best=0,safe=0;for(const r of g.rounds){const e=r.e[p.id];if(!e)continue;n++;const sc=score(e);pts+=sc;if(e.bust)bz++;else{safe++;if(e.n.length>=7)f7++}best=Math.max(best,sc)}
+    return{p,n,avg:n?pts/n:0,bz,f7,best,obp:n?safe/n*100:0,tot:t[p.id]}}).sort((a,b)=>b.tot-a.tot);
+  const hi=k=>Math.max(...rows.map(r=>r[k]));
+  return`<section><h2>This game's stats</h2><div class="scroll"><table style="white-space:nowrap"><thead><tr><th>Player</th><th>${g.status==='done'?'Final':'Total'}</th><th>Avg</th><th>Busts</th><th>OBP</th><th>F7</th><th>Best</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td><b>${esc(r.p.name)}</b></td><td>${r.tot}</td><td>${r.avg.toFixed(1)}</td><td>${r.bz}/${r.n}</td><td>${r.obp.toFixed(0)}%</td><td>${r.f7}</td><td>${r.best}${r.best&&r.best===hi('best')?' ★':''}</td></tr>`).join('')}
+  </tbody></table></div><p class="sub" style="margin:6px 0 0">Avg is points per round with busts as 0. Busts are out of rounds played. F7 counts Flip 7s.</p></section>`;
+}
 function logView(g){
   if(!g.rounds.length)return'<p class="empty">Rounds show up here once you save one. Tap a round to fix it.</p>';
   const run={};g.players.forEach(p=>run[p.id]=0);
@@ -433,7 +462,9 @@ function mergePlayer(from,to){
 }
 function statsView(){
   const st={};
-  for(const g of real()){
+  if(sf!=='all'&&!real().some(g=>g.players?.length&&sfMatch(g)))sf='all';
+  const gsel=sel();
+  for(const g of gsel){
     for(const p of g.players){if(!S.players[p.id])continue;const s=st[p.id]??={name:S.players[p.id]?.name||p.name,games:0,wins:0,rounds:0,pts:0,busts:0,f7:0,best:0,high:0,cards:0};
       s.games+= g.status==='done'?1:0; if(g.status==='done'&&g.winners.includes(p.id))s.wins++;
       if(g.status==='done')s.high=Math.max(s.high,g.finals[p.id]);
@@ -441,10 +472,11 @@ function statsView(){
   }
   const rows=Object.values(st).sort((a,b)=>b.wins-a.wins||b.pts/(b.rounds||1)-a.pts/(a.rounds||1));
   if(!rows.length)return'<section><h2>Stats</h2><p class="empty">Play a round and the numbers start here.</p></section>';
+  const nDone=gsel.filter(g=>g.status==='done').length;
   const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
   const lead=k=>Math.max(...rows.map(r=>r[k]));
   const top=rows[0];
-  return`<section><h2>${esc(top.name)} leads with ${top.wins} win${top.wins===1?'':'s'}</h2><p class="sub" style="margin-top:-4px">Finished games count toward wins; every saved round counts toward the rest.</p>
+  return`${sfBar()}<section><h2>${esc(top.name)} leads with ${top.wins} win${top.wins===1?'':'s'}</h2><p class="sub" style="margin-top:-4px">${gsel.length} game${gsel.length===1?'':'s'} (${nDone} finished). Finished games count toward wins; every saved round counts toward the rest.</p>
   <table class="stack"><thead><tr><th>Player</th><th>Wins</th><th>Games</th><th>Win %</th><th>Avg round</th><th>Bust %</th><th>Flip 7s</th><th>Best round</th><th>Best game</th></tr></thead><tbody>
   ${rows.map(r=>`<tr><td><b>${esc(r.name)}</b></td><td>${r.wins}</td><td>${r.games}</td><td>${pct(r.wins,r.games)}</td><td>${r.rounds?(r.pts/r.rounds).toFixed(1):'—'}</td><td>${pct(r.busts,r.rounds)}</td><td>${r.f7}${r.f7&&r.f7===lead('f7')?' ★':''}</td><td>${r.best}${r.best===lead('best')?' ★':''}</td><td>${r.high||'—'}</td></tr>`).join('')}
   </tbody></table></section>${matrixChart()}${patternChart()}`;
@@ -521,7 +553,7 @@ document.addEventListener('submit',ev=>{ev.preventDefault();
   if(ev.target.id!=='addp')return;const v=$('#pname').value.trim();if(!v)return;
   const ex=players().find(p=>p.name.toLowerCase()===v.toLowerCase());if(ex){if(!newSel.includes(ex.id))newSel.push(ex.id);render();return}
   const p={id:uid(),name:v.slice(0,30),created:Date.now()};if(put('players',p)){newSel.push(p.id);render();$('#pname')?.focus()}});
-document.addEventListener('change',ev=>{if(ev.target.id==='prac')practice=ev.target.checked;if(ev.target.id==='tgt')target=Math.max(1,parseInt(ev.target.value)||200)});
+document.addEventListener('change',ev=>{if(ev.target.id==='sf'){sf=ev.target.value;try{localStorage.setItem('flip7-sf',sf)}catch(e){}render();return}if(ev.target.id==='prac')practice=ev.target.checked;if(ev.target.id==='tgt')target=Math.max(1,parseInt(ev.target.value)||200)});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1)||'play';if(h!==view){if(!h.startsWith('game-'))draft=null;view=h;render()}});
 
 // ---------- boot ----------
