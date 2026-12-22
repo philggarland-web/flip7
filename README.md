@@ -14,3 +14,9 @@ Games are saved in each browser's local storage, so no account or server is need
 ## Deploy
 
 Any static host works. Point it at the repo root; there is nothing to build.
+
+## License and disclaimer
+
+Released under the [MIT License](LICENSE): fork it, change it, make it your own.
+
+This is an unofficial, fan-made scorekeeper. It is not affiliated with or endorsed by the publisher of the Flip 7 card game, and "Flip 7" is used only to say which game it keeps score for.
